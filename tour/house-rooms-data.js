@@ -15,7 +15,7 @@ var HOUSE_ROOMS=[
   {id:'library',name:'کتابخانه',img:'/books/contre-nature/views/library--hero.jpg',objs:[
     {slug:'bierah-goya-caprichos',t:'خاطرات گويا',x:44.8,y:72,_x_mobile:44.8,_y_mobile:65.6},
     {slug:'bierah-goya-proverbios',t:'امثال گويا',x:57.2,y:73.9,_x_mobile:76.6,_y_mobile:69.9},
-    {slug:'bierah-goya-garroteado',t:'گارتئادو گوia',x:83.7,y:36.3,_x_mobile:68.2,_y_mobile:42.4},
+    {slug:'bierah-goya-garroteado',t:'گارتئادو گویا',x:83.7,y:36.3,_x_mobile:68.2,_y_mobile:42.4},
     {slug:'bierah-goya-war',t:'واقعات جنگ گويا',x:72,y:25.1,_x_mobile:89.3,_y_mobile:58.1},
     {slug:'bierah-rembrandts',t:'امضا رمبراندت',x:50.4,y:61.6,_x_mobile:92.9,_y_mobile:37.5}
   ]},

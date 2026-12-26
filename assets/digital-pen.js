@@ -6,14 +6,20 @@
 (function(window, document){
   'use strict';
 
-  // بارگذاری خودکار استایل در صورت عدم وجود
-  if (!document.getElementById('digitalPenCSS')) {
+  // مسیر assets از روی آدرس خود اسکریپت به دست می‌آید تا در /books/<slug>/ هم درست باشد
+  var _penBase = (function(){
+    try {
+      var s = document.currentScript || document.querySelector('script[src*="digital-pen.js"]');
+      if (s && s.src) return s.src.replace(/digital-pen\.js(\?.*)?$/, '');
+    } catch (e) {}
+    var sub = window.location.pathname.indexOf('/books/') !== -1 || window.location.pathname.indexOf('/reader/') !== -1;
+    return sub ? '../assets/' : 'assets/';
+  })();
+  if (!document.getElementById('digitalPenCSS') && !document.querySelector('link[href*="digital-pen.css"]')) {
     var link = document.createElement('link');
     link.id = 'digitalPenCSS';
     link.rel = 'stylesheet';
-    // تشخیص مسیر نسبی درست برای assets
-    var isSubdir = window.location.pathname.indexOf('/books/') !== -1 || window.location.pathname.indexOf('/reader/') !== -1;
-    link.href = (isSubdir ? '../assets/' : 'assets/') + 'digital-pen.css?v=1';
+    link.href = _penBase + 'digital-pen.css?v=1';
     document.head.appendChild(link);
   }
 
@@ -726,7 +732,6 @@
     state.hwrOpen = show;
     var btn = document.getElementById('btnToggleHwPad');
     var topBtn = document.getElementById('bHandwriting');
-    var fabBtn = document.getElementById('penFabMainBtn');
 
     if (show) {
       modal.classList.remove('minimized');
@@ -736,13 +741,11 @@
       setTimeout(resizePadCanvas, 60);
       if (btn) btn.classList.add('active');
       if (topBtn) topBtn.classList.add('active');
-      if (fabBtn) fabBtn.classList.add('active');
     } else {
       modal.classList.remove('on');
       clearTimeout(state.hwrTimer);
       if (btn) btn.classList.remove('active');
-      if (topBtn) topBtn.classList.remove('active');
-      if (fabBtn) fabBtn.classList.remove('active');
+      if (topBtn && !state.onPageInkActive) topBtn.classList.remove('active');
     }
   }
 
@@ -1000,18 +1003,18 @@
     state.onPageInkActive = active;
 
     var btn = document.getElementById('btnToggleOnPageInk');
-    var fabInkBtn = document.getElementById('fabItemInk');
+    var topBtn = document.getElementById('bHandwriting');
 
     if (active) {
       document.body.classList.add('ink-mode-active');
       pal.classList.add('on');
       if (btn) btn.classList.add('active');
-      if (fabInkBtn) fabInkBtn.classList.add('active');
+      if (topBtn) topBtn.classList.add('active');
     } else {
       document.body.classList.remove('ink-mode-active');
       pal.classList.remove('on');
       if (btn) btn.classList.remove('active');
-      if (fabInkBtn) fabInkBtn.classList.remove('active');
+      if (topBtn && !state.hwrOpen) topBtn.classList.remove('active');
     }
   }
 
@@ -1020,81 +1023,59 @@
      ========================================================================== */
 
   /**
-   * دکمه شناور موبایل (#penMobileFab) برای دسترسی فوری به قلم، پد و ویرایشگر در صفحات لمسی
+   * منوی کشویی دکمه قلم در نوار ابزار بالا (#bHandwriting): پد دست‌خط، قلم روی متن، ویرایش متن
    */
-  function buildMobileFabDOM() {
-    if (document.getElementById('penMobileFab')) return;
+  function attachTopPenMenu() {
+    var btn = document.getElementById('bHandwriting');
+    if (!btn || document.getElementById('penTopMenu')) return;
 
-    var fab = document.createElement('div');
-    fab.id = 'penMobileFab';
-    fab.className = 'pen-mobile-fab';
-    fab.setAttribute('role', 'toolbar');
-    fab.setAttribute('aria-label', 'منوی قلم نوری موبایل');
+    var menu = document.createElement('div');
+    menu.id = 'penTopMenu';
+    menu.className = 'pen-top-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML =
+      '<button class="pen-top-item" data-act="pad" title="پد دست‌خط فارسی با قلم نوری"><span>📝</span> پد دست‌خط</button>' +
+      '<button class="pen-top-item" data-act="ink" title="حاشیه‌نگاری مستقیم روی متن کتاب"><span>✒️</span> قلم روی متن</button>' +
+      '<button class="pen-top-item" data-act="edit" title="ویرایش متن صفحه جاری"><span>✏️</span> ویرایش متن</button>';
+    document.body.appendChild(menu);
 
-    fab.innerHTML = 
-      '<div class="fab-menu" id="penFabMenu">' +
-        '<button class="fab-item-btn" id="fabItemPad" title="پد دست‌خط فارسی با قلم نوری">' +
-          '<span class="fab-item-icon">📝</span> پد دست‌خط' +
-        '</button>' +
-        '<button class="fab-item-btn" id="fabItemInk" title="حاشیه‌نگاری مستقیم روی متن کتاب">' +
-          '<span class="fab-item-icon">✒️</span> قلم روی متن' +
-        '</button>' +
-        '<button class="fab-item-btn" id="fabItemEdit" title="ویرایش متن صفحه جاری">' +
-          '<span class="fab-item-icon">✏️</span> ویرایش متن' +
-        '</button>' +
-      '</div>' +
-      '<button class="fab-main-btn" id="penFabMainBtn" title="قلم دیجیتال و دست‌خط" aria-label="منوی قلم دیجیتال">' +
-        '✍️' +
-      '</button>';
-
-    document.body.appendChild(fab);
-
-    var mainBtn = document.getElementById('penFabMainBtn');
-    if (mainBtn) {
-      mainBtn.onclick = function(e){
-        e.stopPropagation();
-        fab.classList.toggle('open');
-      };
+    function place(){
+      var r = btn.getBoundingClientRect();
+      var w = menu.offsetWidth || 170;
+      var x = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - w - 8));
+      menu.style.left = x + 'px';
+      menu.style.top = (r.bottom + 8) + 'px';
+    }
+    function close(){ menu.classList.remove('open'); }
+    function open(){
+      place();
+      menu.classList.add('open');
     }
 
-    document.addEventListener('pointerdown', function(e){
-      if (fab && !fab.contains(e.target)) {
-        fab.classList.remove('open');
-      }
-    }, true);
+    btn.onclick = function(e){
+      e.stopPropagation();
+      if (menu.classList.contains('open')) close(); else open();
+    };
+    document.addEventListener('click', function(e){
+      if (!menu.contains(e.target) && e.target !== btn) close();
+    });
+    window.addEventListener('resize', close);
+    document.getElementById('tc') && document.getElementById('tc').addEventListener('scroll', close, { passive: true });
 
-    var itemPad = document.getElementById('fabItemPad');
-    if (itemPad) {
-      itemPad.onclick = function(e){
-        e.stopPropagation();
-        fab.classList.remove('open');
-        toggleHandwritingPad(true);
-      };
-    }
-
-    var itemInk = document.getElementById('fabItemInk');
-    if (itemInk) {
-      itemInk.onclick = function(e){
-        e.stopPropagation();
-        fab.classList.remove('open');
-        toggleOnPageInk(true);
-      };
-    }
-
-    var itemEdit = document.getElementById('fabItemEdit');
-    if (itemEdit) {
-      itemEdit.onclick = function(e){
-        e.stopPropagation();
-        fab.classList.remove('open');
-        if (typeof window.ctxEditText === 'function') {
-          window.ctxEditText();
-        }
-      };
-    }
+    menu.addEventListener('click', function(e){
+      var item = e.target.closest('.pen-top-item');
+      if (!item) return;
+      e.stopPropagation();
+      close();
+      var act = item.getAttribute('data-act');
+      if (act === 'pad') toggleHandwritingPad(true);
+      else if (act === 'ink') toggleOnPageInk(true);
+      else if (act === 'edit' && typeof window.ctxEditText === 'function') window.ctxEditText();
+    });
   }
 
   function enhanceEditToolbar() {
-    buildMobileFabDOM();
+    attachTopPenMenu();
 
     // نوار ابزار اصلی بالای صفحه (در صورت وجود)
     var topToolbar = document.querySelector('.toolbar') || document.getElementById('toolbar');
@@ -1161,10 +1142,7 @@
 
     // ۳. افزودن به منوی کلیک راست (ctxMenu)
     var ctxMenu = document.getElementById('ctxMenu');
-    // اگر این دو آیتم از قبل در HTML منو هستند، دوباره اضافه نمی‌شوند (جلوگیری از تکرار)
-    var hasHwInMenu = ctxMenu && ctxMenu.querySelector('[onclick*="togglePad"]');
-    var hasInkInMenu = ctxMenu && ctxMenu.querySelector('[onclick*="toggleOnPageInk"]');
-    if (ctxMenu && !hasHwInMenu && !hasInkInMenu && !document.getElementById('ctxItemHwPad')) {
+    if (ctxMenu && !document.getElementById('ctxItemHwPad')) {
       var itemHw = document.createElement('div');
       itemHw.id = 'ctxItemHwPad';
       itemHw.className = 'ctx-item';
@@ -1204,6 +1182,8 @@
     }
     // Esc: بستن پد یا پالت قلم
     if (e.key === 'Escape') {
+      var topMenu = document.getElementById('penTopMenu');
+      if (topMenu) topMenu.classList.remove('open');
       if (state.hwrOpen) toggleHandwritingPad(false);
       if (state.onPageInkActive) toggleOnPageInk(false);
     }

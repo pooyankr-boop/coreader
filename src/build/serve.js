@@ -469,7 +469,21 @@ http.createServer((req, res) => {
         }
       });
       return;
-    }    if (urlPath === '/api/search' && req.method === 'GET') {
+    }    if (urlPath === '/api/ia-page-text' && req.method === 'GET') {
+      const sp = new URL(req.url, 'http://localhost').searchParams;
+      require('./ia-text.js').getIaPageAnnotation(sp)
+        .then((j) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=3600' }); res.end(JSON.stringify(j)); })
+        .catch((e) => { res.writeHead(e.statusCode || 502, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: e.message })); });
+      return;
+    }
+    if (urlPath === '/api/ia-book-index' && req.method === 'GET') {
+      const sp = new URL(req.url, 'http://localhost').searchParams;
+      require('./ia-text.js').getIaBookIndex(sp)
+        .then((j) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=3600' }); res.end(JSON.stringify(j)); })
+        .catch((e) => { res.writeHead(e.statusCode || 502, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: e.message })); });
+      return;
+    }
+    if (urlPath === '/api/search' && req.method === 'GET') {
       const q = (new URL(req.url, 'http://localhost').searchParams.get('q') || '').trim().slice(0, 200);
       if (!q) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ results: [], errors: { query: 'عبارت جستجو خالی است' } })); return; }
       const sp = new URL(req.url, 'http://localhost').searchParams;
@@ -563,7 +577,14 @@ http.createServer((req, res) => {
     if (!(ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1')) { res.writeHead(403); res.end('Forbidden'); return; }
   }
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(filePath, 'index.html');
+    var idx = path.join(filePath, 'index.html');
+    if (fs.existsSync(idx)) filePath = idx;
+    else {
+      // a folder served without an index: /panel/ -> panel/panel.html
+      var named = path.join(filePath, path.basename(filePath) + '.html');
+      if (fs.existsSync(named)) filePath = named;
+      else filePath = idx;
+    }
   }
   fs.readFile(filePath, (err, data) => {
     if (err) { res.writeHead(404); res.end('Not found: ' + urlPath); return; }

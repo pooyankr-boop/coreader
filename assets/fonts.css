@@ -8,7 +8,7 @@
 /* Lalezar */
 @font-face {
   font-family: 'Lalezar Local';
-  src: url('fonts/Lalezar-Regular.ttf') format('truetype');
+  src: local('Lalezar Local'), local('Lalezar');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -17,7 +17,7 @@
 /* Vazirmatn */
 @font-face {
   font-family: 'Vazirmatn Local';
-  src: url('fonts/Vazirmatn.ttf') format('truetype');
+  src: local('Vazirmatn Local'), local('Vazirmatn');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -26,7 +26,7 @@
 /* Noto Nastaliq Urdu */
 @font-face {
   font-family: 'Noto Nastaliq Urdu Local';
-  src: url('fonts/NotoNastaliqUrdu.ttf') format('truetype');
+  src: local('Noto Nastaliq Urdu Local'), local('Noto Nastaliq Urdu');
   font-weight: 100 700;
   font-style: normal;
   font-display: swap;
@@ -35,7 +35,7 @@
 /* Noto Naskh Arabic */
 @font-face {
   font-family: 'Noto Naskh Arabic Local';
-  src: url('fonts/NotoNaskhArabic.ttf') format('truetype');
+  src: local('Noto Naskh Arabic Local'), local('Noto Naskh Arabic');
   font-weight: 100 700;
   font-style: normal;
   font-display: swap;
@@ -44,7 +44,7 @@
 /* Scheherazade New */
 @font-face {
   font-family: 'Scheherazade New Local';
-  src: url('fonts/ScheherazadeNew.ttf') format('truetype');
+  src: local('Scheherazade New Local'), local('Scheherazade New');
   font-weight: 100 700;
   font-style: normal;
   font-display: swap;
@@ -53,7 +53,7 @@
 /* Amiri */
 @font-face {
   font-family: 'Amiri Local';
-  src: url('fonts/Amiri-Regular.ttf') format('truetype');
+  src: local('Amiri Local'), local('Amiri');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -62,7 +62,7 @@
 /* Aref Ruqaa */
 @font-face {
   font-family: 'Aref Ruqaa Local';
-  src: url('fonts/ArefRuqaa-Regular.ttf') format('truetype');
+  src: local('Aref Ruqaa Local'), local('Aref Ruqaa');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -71,7 +71,7 @@
 /* Cairo */
 @font-face {
   font-family: 'Cairo Local';
-  src: url('fonts/Cairo.ttf') format('truetype');
+  src: local('Cairo Local'), local('Cairo');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -80,7 +80,7 @@
 /* El Messiri */
 @font-face {
   font-family: 'El Messiri Local';
-  src: url('fonts/ElMessiri.ttf') format('truetype');
+  src: local('El Messiri Local'), local('El Messiri');
   font-weight: 100 700;
   font-style: normal;
   font-display: swap;
@@ -89,7 +89,7 @@
 /* Reem Kufi */
 @font-face {
   font-family: 'Reem Kufi Local';
-  src: url('fonts/ReemKufi.ttf') format('truetype');
+  src: local('Reem Kufi Local'), local('Reem Kufi');
   font-weight: 100 700;
   font-style: normal;
   font-display: swap;
@@ -98,7 +98,7 @@
 /* Sakkal Majalla */
 @font-face {
   font-family: 'Sakkal Majalla Local';
-  src: url('fonts/SakkalMajalla-Regular.ttf') format('truetype');
+  src: local('Sakkal Majalla Local'), local('Sakkal Majalla');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -107,7 +107,7 @@
 /* Lateef */
 @font-face {
   font-family: 'Lateef Local';
-  src: url('fonts/Lateef-Regular.ttf') format('truetype');
+  src: local('Lateef Local'), local('Lateef');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -116,7 +116,7 @@
 /* B Nazanin */
 @font-face {
   font-family: 'B Nazanin';
-  src: url('fonts/BNazanin.ttf') format('truetype');
+  src: local('B Nazanin'), local('B Nazanin');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -125,21 +125,21 @@
 /* IranSans */
 @font-face {
   font-family: 'IranSans';
-  src: url('fonts/IranSans-Light.ttf') format('truetype');
+  src: local('IranSans'), local('IranSans');
   font-weight: 300;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'IranSans';
-  src: url('fonts/IranSans-Regular.ttf') format('truetype');
+  src: local('IranSans'), local('IranSans');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'IranSans';
-  src: url('fonts/IranSans-Bold.ttf') format('truetype');
+  src: local('IranSans'), local('IranSans');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -148,7 +148,7 @@
 /* Yekan */
 @font-face {
   font-family: 'Yekan';
-  src: url('fonts/Yekan.ttf') format('truetype');
+  src: local('Yekan'), local('Yekan');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -157,7 +157,7 @@
 /* Kalameh */
 @font-face {
   font-family: 'Kalameh';
-  src: url('fonts/Kalameh-Regular.ttf') format('truetype');
+  src: local('Kalameh'), local('Kalameh');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -166,7 +166,7 @@
 /* Dana */
 @font-face {
   font-family: 'Dana';
-  src: url('fonts/Dana-Regular.ttf') format('truetype');
+  src: local('Dana'), local('Dana');
   font-weight: normal;
   font-style: normal;
   font-display: swap;

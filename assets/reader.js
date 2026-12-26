@@ -23,8 +23,10 @@
   if (window.DigitalPen || document.getElementById('digitalPenScript')) return;
   var s = document.createElement('script');
   s.id = 'digitalPenScript';
-  var isSubdir = window.location.pathname.indexOf('/books/') !== -1 || window.location.pathname.indexOf('/reader/') !== -1;
-  s.src = (isSubdir ? '../assets/' : 'assets/') + 'digital-pen.js?v=1';
+  // مسیر از روی آدرس خود همین اسکریپت (assets/reader.js) ساخته می‌شود
+  var me = document.currentScript;
+  var base = (me && me.src) ? me.src.replace(/reader\.js(\?.*)?$/, '') : (window.location.pathname.indexOf('/books/') !== -1 ? '../../assets/' : (window.location.pathname.indexOf('/reader/') !== -1 ? '../assets/' : 'assets/'));
+  s.src = base + 'digital-pen.js?v=1';
   s.onload = function(){
     if (typeof loadUserEdits === 'function') loadUserEdits();
   };
@@ -97,6 +99,7 @@ function lightenColor(hex, percent){
 function initBook(book){
   console.log('[coreader] book loaded:', book.title, 'pages:', book.pages ? book.pages.length : 'NONE');
   BOOK = book;
+  if (book.title) document.title = '🐴 ' + book.title;
   document.getElementById('bookTitle').textContent = book.title;
   document.getElementById('bookMeta').textContent = 'تألیف: ' + (book.author || 'ناشناس');
   buildToc();
@@ -137,13 +140,18 @@ function initBook(book){
     localBooks = JSON.parse(localStorage.getItem('coreader-local-books') || '{}');
   } catch(e){}
 
-  if (slug && localBooks && localBooks[slug]) {
-    console.log('[coreader] loading book from localStorage:', slug);
-    initBook(localBooks[slug]);
-    return;
+  // Local books must init AFTER this script finishes: initBook touches top-level
+  // state (activeMarginCards, …) assigned further down the file.
+  function initLocal(book){
+    setTimeout(function(){
+      try { initBook(book); } catch(e){ console.error('[coreader] initBook error:', e); }
+      var ov = document.getElementById('loadingOverlay');
+      if (ov) ov.classList.add('hidden');
+    }, 0);
   }
 
-  console.log('[coreader] loading book.json from', window.BOOK_URL || 'book.json');
+  // Server copy first: a slug that exists in books/ has the canonical book.json
+  // (e.g. PDF sources); localStorage is only the fallback for local-only books.
   fetch(window.BOOK_URL || 'book.json').then(function(r){
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
@@ -151,10 +159,12 @@ function initBook(book){
     initBook(book);
   }).catch(function(err){
     if (slug && localBooks && localBooks[slug]) {
-      initBook(localBooks[slug]);
+      initLocal(localBooks[slug]);
       return;
     }
     console.error('[coreader] book load error:', err);
+    var ovErr = document.getElementById('loadingOverlay');
+    if (ovErr) ovErr.classList.add('hidden');
     var tcEl = document.getElementById('tc');
     if (tcEl) {
       tcEl.innerHTML = '<div style="text-align:center;padding:60px 20px;color:var(--muted)">' +
@@ -170,22 +180,32 @@ function initBook(book){
 function buildToc(){
   var tocEl = document.getElementById('toc');
   tocEl.innerHTML = '';
+  // A book whose chapter map is missing pages lists every chapter on page 1;
+  // repeated start pages are not real links, so show the title only.
+  var seen = {};
+  BOOK.chapters.forEach(function(ch){ seen[ch.startPage] = (seen[ch.startPage] || 0) + 1; });
   BOOK.chapters.forEach(function(ch){
     var item = document.createElement('div');
     item.className = 'toc-item';
     item.dataset.startPage = ch.startPage;
-    var title = document.createElement('a');
+    var ghost = seen[ch.startPage] > 1;
+    if (ghost) item.classList.add('ghost');
+    var title = document.createElement(ghost ? 'span' : 'a');
     title.className = 'toc-title';
     title.textContent = ch.title;
-    title.href = '#pg_' + ch.startPage;
-    title.onclick = function(e){ e.preventDefault(); goPg(ch.startPage); };
-    var pg = document.createElement('a');
-    pg.className = 'toc-pg';
-    pg.textContent = 'صفحهٔ ' + toFA(ch.startPage);
-    pg.href = '#pg_' + ch.startPage;
-    pg.onclick = function(e){ e.preventDefault(); goPg(ch.startPage); };
+    if (!ghost){
+      title.href = '#pg_' + ch.startPage;
+      title.onclick = function(e){ e.preventDefault(); goPg(ch.startPage); };
+    }
     item.appendChild(title);
-    item.appendChild(pg);
+    if (!ghost){
+      var pg = document.createElement('a');
+      pg.className = 'toc-pg';
+      pg.textContent = 'صفحهٔ ' + toFA(ch.startPage);
+      pg.href = '#pg_' + ch.startPage;
+      pg.onclick = function(e){ e.preventDefault(); goPg(ch.startPage); };
+      item.appendChild(pg);
+    }
     tocEl.appendChild(item);
   });
 }
@@ -248,6 +268,7 @@ function updNav(){
 function hlToc(){
   var items = document.querySelectorAll('.toc-item');
   items.forEach(function(item, i){
+    if (item.classList.contains('ghost')) return;
     var sp = +item.dataset.startPage;
     var next = items[i + 1] ? +items[i + 1].dataset.startPage : Infinity;
     item.classList.toggle('cur', curPage >= sp && curPage < next);
@@ -921,7 +942,10 @@ function loadPdf(){
     }
   }
 
-  fetch(src.filename).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); })
+  // PDF files sit next to book.json: /reader/?book=slug has BOOK_URL
+  // ../books/<slug>/book.json, so resolve relative to it, not the page URL.
+  var pdfBase = (window.BOOK_URL || '').replace(/[^/]*$/, '');
+  fetch(pdfBase + src.filename).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); })
     .then(function(buf){ return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; })
     .then(function(doc){ pdfDoc = doc; pdfDocCache[curPdfSrc] = doc; document.getElementById('pdfMax').textContent = doc.numPages; pdfRender(pdfPendingPage || 1); pdfPendingPage = null; })
     .catch(function(){ showPdfErr('فایل «' + src.filename + '» در کنار book.json یافت نشد.'); });

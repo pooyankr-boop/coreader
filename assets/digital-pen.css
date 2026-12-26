@@ -421,81 +421,49 @@ body.ink-mode-active .page-ink-margin-guide{
   cursor: grab;
 }
 
-/* ===== دکمه شناور موبایل برای دسترسی سریع به قلم نوری (#penMobileFab) ===== */
-.pen-mobile-fab{
-  position: fixed;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  left: 20px;
-  z-index: 9990;
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 10px;
-  user-select: none;
-  direction: rtl;
-}
-.fab-main-btn{
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  border: 2px solid rgba(255,255,255,.3);
-  box-shadow: 0 6px 20px rgba(0,0,0,.28);
-  font-size: 22px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform .25s var(--spring), background .2s, box-shadow .2s;
-  touch-action: manipulation;
-}
-.fab-main-btn:active{
-  transform: scale(.92);
-}
-.fab-main-btn.open{
-  transform: rotate(45deg);
-  background: #c0392b;
-}
-.fab-menu{
+/* ===== منوی کشویی دکمه قلم در نوار ابزار بالا (#bHandwriting) ===== */
+.pen-top-menu{
   display: none;
+  position: fixed;
+  z-index: 9990;
   flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-  animation: fade-slide-up .25s var(--ease-out-expo);
-}
-.fab-menu.on{
-  display: flex;
-}
-.fab-item-btn{
+  gap: 4px;
+  padding: 6px;
+  min-width: 170px;
+  border-radius: 14px;
   background: var(--glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: var(--fg-color);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
   border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  padding: 8px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.22);
+  direction: rtl;
+  animation: fade-slide-up .18s var(--ease-out-expo);
+}
+.pen-top-menu.open{ display: flex; }
+.pen-top-item{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg-color);
+  font-family: var(--ff);
   font-size: 13px;
   font-weight: bold;
-  font-family: var(--ff);
+  text-align: right;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  box-shadow: 0 4px 15px rgba(0,0,0,.15);
   white-space: nowrap;
   transition: all .15s;
 }
-.fab-item-btn:hover,
-.fab-item-btn:active{
+.pen-top-item:hover,
+.pen-top-item:active{
   background: var(--hover);
   color: var(--accent);
   border-color: var(--accent);
-  transform: scale(1.04);
 }
-.fab-item-icon{
-  font-size: 16px;
-}
+.pen-top-item span{ font-size: 15px; }
 
 /* دکمه قلم در نوار ابزار اصلی بالای صفحه (.toolbar) */
 .toolbar .btn-handwriting{
@@ -638,20 +606,3 @@ body.ink-mode-active .page-ink-margin-guide{
   }
 }
 
-
-/* ===== بهینه‌سازی سرعت در موبایل: حذف افکت‌های سنگین (blur و انیمیشن طولانی) ===== */
-@media (max-width: 900px) {
-  #hwPadModal, .pen-mobile-fab, .ctx-menu, .sb, .toolbar, .mic-bar, .tts-bar {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    filter: none !important;
-  }
-  #hwPadModal, .fab-menu, .ctx-menu, .ctx-item {
-    transition-duration: .12s !important;
-  }
-  .ps-txt, .ps { -webkit-touch-callout: none; }
-}
-
-/* ===== منوی دکمهٔ شناور: هماهنگ با کلاس open که در JS تنظیم می‌شود ===== */
-.pen-mobile-fab.open .fab-menu { display: flex; }
-.pen-mobile-fab.open .fab-main-btn { transform: rotate(45deg); }

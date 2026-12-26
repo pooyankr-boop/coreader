@@ -65,8 +65,9 @@ function preloadGanjoorText(slug){
 // پیش‌نویس‌ها فقط با ورود همان کاربر دیده می‌شوند (توکن از localStorage).
 function fetchCommunityBook(slug){
   var id = slug.slice(3);
-  var base = 'https://adchcwdrtmyxczdlcqou.supabase.co';
-  var key = 'sb_publishable_1zC3sjNidZuZ8_t15jEkeA_t5E3NWPT';
+  var cfg = window.COREADER_SUPABASE || {};
+  var base = (cfg.url || 'https://adchcwdrtmyxczdlcqou.supabase.co').replace(/\/$/, '');
+  var key = cfg.key || 'sb_publishable_1zC3sjNidZuZ8_t15jEkeA_t5E3NWPT';
   var token = null;
   try {
     var k = Object.keys(localStorage).filter(function(x){ return /^sb-.*-auth-token$/.test(x); })[0];
@@ -152,7 +153,17 @@ function loadBook(slug){
         // Don't block - fetch with timeout
         return Promise.race([
           fetchManifest(fetchUrl).then(function(r){
+            if(!r.ok) throw new Error('manifest '+r.status);
             return r.json();
+          }).catch(function(err){
+            // If proxy failed on a static host or error, try direct fetch as fallback
+            if(needsProxy && fetchUrl !== manifestUrl){
+              return fetch(manifestUrl).then(function(r){
+                if(!r.ok) throw err;
+                return r.json();
+              });
+            }
+            throw err;
           }).then(function(data){data._entry=entry;return data;}),
           new Promise(function(_, reject){ setTimeout(function(){ reject(new Error('manifest timeout')); }, 30000); })
         ]).catch(function(){
@@ -405,9 +416,16 @@ function pageTextUrl(){
   var it=BOOK && BOOK.items && BOOK.items[_curPage-1];
   return (it && it.textUrl) || '';
 }
+function hasAnyPageTextSource(){
+  return !!(pageTextUrl() || (BOOK && BOOK._iaXmlUrl && BOOK.items && BOOK.items[_curPage-1]));
+}
+
+var _iiifTextCache={};
+var _iiifTextInflight={};
+var _iiifTextError=false;
 
 /* Where the text column should look, in order of what is actually trustworthy:
- *   1. the canvas's own OCR annotation,
+ *   1. the canvas's own OCR annotation (or Archive.org _djvu.xml fallback),
  *   2. a local book that already had its text,
  *   3. nothing - and say so.
  * The whole-book text file is deliberately not in this list: it cannot be
@@ -424,27 +442,63 @@ function loadPageText(){
   if(!host) return;
   var want=_curPage;
   var url=pageTextUrl();
+  var xmlUrl=(BOOK && BOOK._iaXmlUrl)||'';
   // No annotation for this page: the column will say so.  The whole-book
   // plain text is deliberately not fetched here - it has no page separator, so
   // it cannot be cut to this page, and it is offered separately in the panel.
-  if(!url) return;
+  if(!url && !xmlUrl) return;
 
-  fetchPageText(url).then(function(res){
+  if(_iiifTextCache[want]){
+    var cached=_iiifTextCache[want];
+    _iiifTextError=false;
+    _iiifPageText=(cached.txt && cached.txt.trim()) ? cached.txt : '';
+    ptAdoptWords(want, cached.words);
+    renderText();
+    return;
+  }
+
+  _iiifTextError=false;
+  var it=BOOK.items && BOOK.items[want-1];
+  var req = _iiifTextInflight[want] || (_iiifTextInflight[want] = fetchPageText(url, {
+    page: want,
+    xmlUrl: xmlUrl,
+    w: it && it.width,
+    h: it && it.height
+  }).then(function(res){
+    _iiifTextCache[want]=res;
+    delete _iiifTextInflight[want];
+    return res;
+  }, function(err){
+    delete _iiifTextInflight[want];
+    throw err;
+  }));
+
+  req.then(function(res){
     if(want!==_curPage) return;
+    _iiifTextError=false;
     // res is {txt, words}: one request feeds both the text column and the
     // image highlight, so the two can never disagree about the page's words.
     _iiifPageText=(res.txt && res.txt.trim()) ? res.txt : '';
     ptAdoptWords(want, res.words);
     renderText();
   }).catch(function(){
-    // A failed fetch must not blank a page that already rendered text.
-    // Marking the page as settled also stops the read-aloud wait in
-    // ttsAwait() from polling for words that never arrive.
     var T=window.__coreaderText;
     if(T && T.state) T.state.wordsPage=want;
-    if(want===_curPage && !host.innerText.trim()) host.innerHTML=splitMsg('دریافت متن ممکن نشد');
+    if(want===_curPage){
+      _iiifTextError=true;
+      host.innerHTML=splitMsg('دریافت متن ممکن نشد<br><button class="mv-chip" style="margin-top:8px" onclick="retryPageText()">تلاش دوباره</button>');
+    }
   });
 }
+window.retryPageText=function(){
+  if(!BOOK) return;
+  delete _iiifTextCache[_curPage];
+  delete _iiifTextInflight[_curPage];
+  _iiifPageText=null;
+  _iiifTextError=false;
+  renderText();
+  loadPageText();
+};
 
 function normalizeBook(data, slug){
   var entry=data._entry||null;
@@ -455,10 +509,11 @@ function normalizeBook(data, slug){
   else if(entry && entry.manifestUrl) b.externalLinks={iiifManifest:entry.manifestUrl};
   if(entry && entry.manifestUrl) b.manifestUrl=entry.manifestUrl;
   // Reconstruct remote manifest URL from raw IIIF manifest @id (for cached books missing iiifManifest)
-  if(data && data['@id'] && /^https?:\/\//.test(data['@id']) && !b.externalLinks.iiifManifest){
+  if(data && data['@id'] && /^https?:\/\//.test(data['@id']) && !(b.externalLinks && b.externalLinks.iiifManifest)){
     b.externalLinks = b.externalLinks || {};
     b.externalLinks.iiifManifest = data['@id'];
     b.manifestUrl = data['@id'];
+  }
   // The shelf image a placeholder manifest can fall back on. 'books/...' is
   // written for the site root, and this page lives in /viewer/ — the same
   // rewrite the manifest loader already applies.
@@ -468,7 +523,6 @@ function normalizeBook(data, slug){
     ? 'books/' + slug + '/' + _entry.cover.replace(/^\.\//, '')
     : (_thumbs.length ? String(_thumbs[0]).replace(/^\.\//, '') : '');
   if(_cover && !/^https?:/.test(_cover)) b._cover = '../' + _cover;
-  }
   // Detect IIIF manifest by presence of items/sequences/@context
   if(data['@context'] && data['@context'].indexOf('iiif')>=0){
     b.source='iiif';
@@ -488,6 +542,8 @@ function normalizeBook(data, slug){
     b.homepageLinks=linkList(data.homepage);
     b.renderingLinks=linkList(data.rendering);
     b.seeAlsoLinks=linkList(data.seeAlso);
+    var _xmlRend=(b.renderingLinks||[]).find(function(r){return /_djvu\.xml$/i.test(r.url||'');});
+    if(_xmlRend) b._iaXmlUrl=_xmlRend.url;
     // Use IIIF metadata for author if not set
     if(!b.author){
       var authorMeta=b.iiifMeta.find(function(m){return m.rawLabel==='Author'});
@@ -544,7 +600,7 @@ function normalizeBook(data, slug){
        * pane fetches exactly the page on screen - no page-number guessing and
        * no need to download the whole book. */
       var annoUrl = item.annotations && item.annotations[0] && (item.annotations[0].id || item.annotations[0]['@id']);
-      return {num: item.num || i+1, canvasId: item.id || item.canvasId || 'canvas'+i, images: imgs, textUrl: annoUrl || ''};
+      return {num: item.num || i+1, canvasId: item.id || item.canvasId || 'canvas'+i, width: item.width || (imgs[0] && imgs[0].width) || 0, height: item.height || (imgs[0] && imgs[0].height) || 0, images: imgs, textUrl: annoUrl || ''};
     });
     b.pages=b.items.length;
   }
@@ -552,12 +608,16 @@ function normalizeBook(data, slug){
   if(data.sequences && data.sequences[0] && data.sequences[0].canvases){
       var canvases=data.sequences[0].canvases;
       b.items=canvases.map(function(c,i){
-        var page={num:i+1, canvasId:c['@id']||c.id, images:[], label:c.label||''};
+        var oc=c.otherContent && c.otherContent[0];
+        var v2Text=oc ? (typeof oc==='string' ? oc : (oc['@id']||oc.id||'')) : '';
+        var page={num:i+1, canvasId:c['@id']||c.id, width:c.width||0, height:c.height||0, images:[], label:c.label||'', textUrl:v2Text};
         if(c.images){
           c.images.forEach(function(anno){
             var res=anno.resource||anno.body;
             if(res){
               var imgObj={id:realImageFor(res['@id']||res.id, b._cover), service:res.service, width:res.width, height:res.height};
+              if(!page.width && res.width) page.width=res.width;
+              if(!page.height && res.height) page.height=res.height;
               page.images.push(imgObj);
             }
           });
@@ -815,7 +875,7 @@ function goToPageImage(pageIdx){
   } else {
     _osd.open(ts.url);
   }
-  document.getElementById('pageLabel').textContent='صفحهٔ '+(pageIdx+1)+' از '+BOOK.pages;
+  document.getElementById('pageLabel').textContent='صفحهٔ '+toFA(pageIdx+1)+' از '+toFA(BOOK.pages);
   // Update thumb strip highlight
   var strip=document.getElementById('thumbStrip');
   if(strip){
@@ -900,6 +960,13 @@ function goPage(n){
   document.getElementById('pgInput').value=n;
     document.getElementById('pgTotal').textContent='از '+toFA(BOOK.pages);
   goToPageImage(n-1);
+  var needIiifPage = BOOK && BOOK.source==='iiif' && !(typeof _ganjoor!=='undefined' && _ganjoor)
+     && !(BOOK.hasText && _texts.length) && !(BOOK.localPages && BOOK.localPages.length)
+     && hasAnyPageTextSource();
+  if(needIiifPage){
+    _iiifPageText=null;
+    _iiifTextError=false;
+  }
   if(_ganjoor && typeof renderGanjoorChunk === 'function') {
     // If this page has a chunk, show it. Otherwise keep the ganjoor text view.
     var chunk = typeof getChunkForPage === 'function' ? getChunkForPage(n) : null;
@@ -920,10 +987,7 @@ function goPage(n){
    * requested: the reader saw "متن صفحه موجود نیست" until they turned a page,
    * which is the bug this was reported as.  A reader-facing text node exists
    * for every book, so page 1 must fetch its own text like any other page. */
-  if(BOOK && BOOK.source==='iiif' && !(typeof _ganjoor!=='undefined' && _ganjoor)
-     && !(BOOK.hasText && _texts.length) && !(BOOK.localPages && BOOK.localPages.length)
-     && pageTextUrl()){
-    _iiifPageText=null;
+  if(needIiifPage){
     loadPageText();
   }
 }
@@ -964,7 +1028,7 @@ function loadText(slug){
           renderGanjoorText();
         } else {
           BOOK.hasText = false;
-          renderText();
+          if(_iiifPageText === null && !_iiifTextError) renderText();
         }
       });
     } else {
@@ -1034,10 +1098,14 @@ function renderText(){
     return;
   }
   if(!BOOK.hasText || !_texts.length){
+    if(BOOK.source==='iiif' && _iiifTextError){
+      el.innerHTML = splitMsg('دریافت متن ممکن نشد<br><button class="mv-chip" style="margin-top:8px" onclick="retryPageText()">تلاش دوباره</button>');
+      return;
+    }
     // An IIIF book reaches here on its very first render, before the page's own
     // annotation has arrived.  Say what is true right now - this page is being
     // read - instead of the flat "no text" the reader used to land on.
-    el.innerHTML = (BOOK.source==='iiif' && pageTextUrl())
+    el.innerHTML = (BOOK.source==='iiif' && hasAnyPageTextSource())
       ? noPageTextHtml(true)
       : '<p style="color:var(--muted);font-size:13px;text-align:center">متن صفحه موجود نیست</p>';
     return;
@@ -1206,6 +1274,7 @@ function hasPageText(){
   if(typeof _ganjoor!=='undefined' && _ganjoor) return true;
   if(BOOK.hasText && _texts.length) return true;
   if(BOOK.localPages && BOOK.localPages.length) return true;
+  if(BOOK._iaXmlUrl) return true;
   if(textRendering()) return true;
   return !!(BOOK.items && BOOK.items.some(function(it){ return it.textUrl; }));
 }
@@ -1251,6 +1320,8 @@ window.toggleSplitPane=function(kind){
 // Render the whole compare window.  Called on open, on layout change and on
 // page change, so there is exactly one place that decides what the columns are.
 function renderSplit(){
+  var bSplit=document.getElementById('bSplit');
+  if(bSplit) bSplit.classList.toggle('on', _split.on && _split.cols.indexOf('text')>=0);
   var host=document.getElementById('splitWrap');
   if(!host) return;
   if(!_split.on || !_split.cols.length){
@@ -1378,11 +1449,14 @@ function fillTextColumn(el){
   }
   // No pane to move (defensive): fall back to fetching straight into the column.
   var url=pageTextUrl();
-  if(!url){ el.innerHTML=splitMsg('برای این اثر متنی موجود نیست'); return; }
+  var xmlUrl=(BOOK && BOOK._iaXmlUrl)||'';
+  if(!url && !xmlUrl){ el.innerHTML=splitMsg('برای این اثر متنی موجود نیست'); return; }
   el.innerHTML=splitMsg('در حال دریافت متن…');
   var want=_curPage;
-  fetchPageText(url).then(function(txt){
+  var it=BOOK && BOOK.items && BOOK.items[want-1];
+  fetchPageText(url, {page:want, xmlUrl:xmlUrl, w:it&&it.width, h:it&&it.height}).then(function(res){
     if(want!==_curPage) return;
+    var txt=res && res.txt;
     el.innerHTML=txt?splitTextHtml(txt):splitMsg('متن این صفحه خالی است');
   }).catch(function(){ if(want===_curPage) el.innerHTML=splitMsg('دریافت متن ممکن نشد'); });
 }
@@ -1404,7 +1478,7 @@ function splitMsg(t){ return '<div class="split-msg">'+t+'</div>'; }
  * blank leaves - three of them in this volume), or the book has no per-page text
  * at all.  The reader can act on the first and the third, so say which. */
 function noPageTextHtml(loading){
-  var hasUrl=!!pageTextUrl();
+  var hasUrl=hasAnyPageTextSource();
   if(loading) return '<div style="color:var(--muted);font-size:12px;text-align:center;padding:14px">در حال دریافت متن صفحه…</div>';
   if(hasUrl) return '<div style="color:var(--muted);font-size:12.5px;text-align:center;padding:18px 12px;line-height:2">'+
     'این صفحه متنی ندارد<br><span style="font-size:11px;opacity:.75">صفحات آغازین یا برگهٔ سفید</span></div>';
@@ -1467,19 +1541,19 @@ function escapeHtml(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
-function fetchPageText(url){
+function fetchPageText(url, opts){
   var T=window.__coreaderText;
-  return fetch(url).then(function(r){
-    if(!r.ok) throw new Error('text '+r.status);
-    return r.json();
-  }).then(function(d){
+  var p = (T && typeof T.ptFetchAnnotationDoc==='function')
+    ? T.ptFetchAnnotationDoc(url, opts)
+    : fetch(url).then(function(r){ if(!r.ok) throw new Error('text '+r.status); return r.json(); });
+  return p.then(function(d){
     var out=[];
     (d.items||[]).forEach(function(a){
       var b=a.body;
       if(!b) return;
       var parts=Array.isArray(b)?b:[b];
       parts.forEach(function(x){
-        var v=x.value || x['@value'] || '';
+        var v=typeof x==='string' ? x : (x.value || x['@value'] || '');
         if(typeof v==='string' && v.trim()) out.push(v.trim());
       });
     });

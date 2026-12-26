@@ -111,15 +111,62 @@ function ptWordsFromAnnotation(doc) {
   return out;
 }
 
+function ptFetchAnnotationDoc(url, opts) {
+  opts = opts || {};
+  var iaFallback = function() {
+    var b = window.BOOK;
+    var xmlUrl = opts.xmlUrl || (b && b._iaXmlUrl) || '';
+    var isIaAnno = url && /iiif\.archive\.org\/iiif\/3\/annotations\//.test(url);
+    if ((isIaAnno || xmlUrl) && typeof location !== 'undefined' && location.protocol !== 'file:') {
+      var q = [];
+      if (url) q.push('annoUrl=' + encodeURIComponent(url));
+      if (xmlUrl) q.push('xmlUrl=' + encodeURIComponent(xmlUrl));
+      if (opts.page) q.push('page=' + opts.page);
+      if (opts.w) q.push('w=' + Math.round(opts.w));
+      if (opts.h) q.push('h=' + Math.round(opts.h));
+      return fetch('/api/ia-page-text?' + q.join('&')).then(function(r) {
+        if (!r.ok) throw new Error('ia-page-text ' + r.status);
+        return r.json();
+      });
+    }
+    if (url && url.indexOf('/proxy-manifest') !== 0 && typeof location !== 'undefined' && location.protocol !== 'file:') {
+      return fetch('/proxy-manifest?url=' + encodeURIComponent(url)).then(function(r) {
+        if (!r.ok) throw new Error('proxy ' + r.status);
+        return r.json();
+      });
+    }
+    return Promise.reject(new Error('annotation fetch failed'));
+  };
+
+  if (!url || (_pt.iaAnnoBroken && /iiif\.archive\.org\/iiif\/3\/annotations\//.test(url))) {
+    return iaFallback();
+  }
+  var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, 12000) : null;
+  var hardStatus = 0;
+  return fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(function(r) {
+    if (timer) clearTimeout(timer);
+    if (!r.ok) {
+      hardStatus = r.status;
+      throw new Error('annotation ' + r.status);
+    }
+    return r.json();
+  }).catch(function() {
+    if (timer) clearTimeout(timer);
+    return iaFallback().then(function(doc) {
+      if (hardStatus >= 500 || hardStatus === 404) _pt.iaAnnoBroken = true;
+      return doc;
+    });
+  });
+}
+
 function ptFetchPage(pageNo) {
   if (_pt.pageCache[pageNo]) return Promise.resolve(_pt.pageCache[pageNo]);
   var it = window.BOOK && window.BOOK.items && window.BOOK.items[pageNo - 1];
   var url = it && it.textUrl;
-  if (!url) return Promise.resolve(null);
-  return fetch(url).then(function(r) {
-    if (!r.ok) throw new Error('annotation ' + r.status);
-    return r.json();
-  }).then(function(doc) {
+  var xmlUrl = window.BOOK && window.BOOK._iaXmlUrl;
+  if (!url && !xmlUrl) return Promise.resolve(null);
+  return ptFetchAnnotationDoc(url, { page: pageNo, xmlUrl: xmlUrl, w: it && it.width, h: it && it.height }).then(function(doc) {
     var words = ptWordsFromAnnotation(doc);
     _pt.pageCache[pageNo] = words;
     return words;
@@ -169,7 +216,31 @@ function ptArchiveId() {
   var b = window.BOOK;
   var u = (b && (b.manifestUrl || (b.externalLinks || {}).iiifManifest)) || '';
   var m = /iiif\.archive\.org\/iiif\/([^/]+)\//.exec(u);
-  return m ? m[1] : '';
+  if (m) return m[1];
+  var xu = (b && b._iaXmlUrl) || '';
+  var mx = /archive\.org\/download\/([^/]+)\//.exec(xu);
+  return mx ? mx[1] : '';
+}
+
+function ptIndexFromPages(pages) {
+  var index = {};
+  _pt.index = index;
+  var added = 0;
+  var total = (window.BOOK && window.BOOK.pages) || pages.length;
+  for (var i = 0; i < pages.length && i < total; i++) {
+    var pageNo = i + 1;
+    var words = ptNormalizeStream(pages[i] || '').split(' ').filter(Boolean);
+    for (var k = 0; k < words.length; k++) {
+      if (words[k].length < 2) continue;
+      var list = index[words[k]];
+      if (!list) index[words[k]] = [pageNo];
+      else if (list[list.length - 1] !== pageNo) list.push(pageNo);
+    }
+    _pt.indexed = ++added;
+  }
+  _pt.indexTotal = total || pages.length;
+  _pt.indexDone = true;
+  return index;
 }
 
 function ptLoadWholeBook() {
@@ -192,7 +263,21 @@ function ptLoadWholeBook() {
       return _pt.index;
     });
   }).catch(function () {
-    return null;   // caller falls back to the per-canvas crawl
+    // Fallback to server-side DjVuXML book index (covers older Archive.org scans without _hocr_pageindex)
+    var b = window.BOOK;
+    var xmlUrl = (b && b._iaXmlUrl) || '';
+    var annoUrl = (b && b.items && b.items[0] && b.items[0].textUrl) || '';
+    if ((!xmlUrl && !annoUrl) || typeof location === 'undefined' || location.protocol === 'file:') return null;
+    var q = xmlUrl ? ('xmlUrl=' + encodeURIComponent(xmlUrl)) : ('annoUrl=' + encodeURIComponent(annoUrl));
+    return fetch('/api/ia-book-index?' + q).then(function (r) {
+      if (!r.ok) throw new Error('ia-book-index ' + r.status);
+      return r.json();
+    }).then(function (res) {
+      if (!res || !Array.isArray(res.pages) || !res.pages.length) return null;
+      return ptIndexFromPages(res.pages);
+    }).catch(function () {
+      return null;   // caller falls back to the per-canvas crawl
+    });
   });
 }
 
@@ -367,6 +452,7 @@ function ptSearch(q, opts) {
 window.__coreaderText = {
   ptNorm: ptNorm,
   ptWordsFromAnnotation: ptWordsFromAnnotation,
+  ptFetchAnnotationDoc: ptFetchAnnotationDoc,
   ptFetchPage: ptFetchPage,
   ptBuildIndex: ptBuildIndex,
   ptEnsureIndex: ptEnsureIndex,
